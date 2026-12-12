@@ -16,13 +16,17 @@ import pandas as pd
 import torch
 from mlflow import MlflowClient
 
-from config import MLFLOW_EXPERIMENT, MLFLOW_TRACKING_URI, MLFLOW_UI_URL, REGISTERED_MODEL_NAME
+from config import (MLFLOW_ARTIFACT_ROOT, MLFLOW_EXPERIMENT, MLFLOW_TRACKING_URI,   # CHANGED (MLFLOW_ARTIFACT_ROOT added)
+                    MLFLOW_UI_URL, REGISTERED_MODEL_NAME)
 from ml.data import Preprocessor
 
 
 def connect():
-    """Point MLflow at our local database. Returns (client, experiment or None)."""
+    """Point MLflow at our database. Returns (client, experiment or None)."""
     mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+    # CHANGED: on the cloud, create the experiment with a writable artifact folder
+    if MLFLOW_ARTIFACT_ROOT and mlflow.get_experiment_by_name(MLFLOW_EXPERIMENT) is None:
+        mlflow.create_experiment(MLFLOW_EXPERIMENT, artifact_location=MLFLOW_ARTIFACT_ROOT)
     return MlflowClient(), mlflow.get_experiment_by_name(MLFLOW_EXPERIMENT)
 
 

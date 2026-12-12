@@ -3,6 +3,8 @@ config.py
 Settings of the project. The API key and other settings are read from the
 .env file with pydantic-settings, so they are NOT written inside the code.
 """
+import os
+import tempfile
 from pathlib import Path
 
 from pydantic import Field, SecretStr, ValidationError
@@ -32,10 +34,21 @@ TARGET = "price"  # the column we want to understand (and predict in a later pha
 # =====================================================================
 # Phase 3: PyTorch + MLflow  (everything the ML code needs is set here)
 # =====================================================================
-# ---- MLflow: runs are stored in a local SQLite file, artifacts in a local folder ----
-MLFLOW_DB = BASE_DIR / "mlflow.db"
+# ---- MLflow: runs are stored in a SQLite file, artifacts in a folder ----
+# CHANGED: on Windows (your laptop) everything stays in the project folder, like before.
+# On the cloud (Linux, Streamlit Cloud) the project folder is read-only, so MLflow
+# uses the temp folder, which is writable.
+if os.name == "nt":
+    _MLFLOW_STORE = BASE_DIR
+else:
+    _MLFLOW_STORE = Path(tempfile.gettempdir()) / "mlflow_store"
+    _MLFLOW_STORE.mkdir(parents=True, exist_ok=True)
+
+MLFLOW_DB = _MLFLOW_STORE / "mlflow.db"
 MLFLOW_TRACKING_URI = f"sqlite:///{MLFLOW_DB.as_posix()}"
-MLFLOW_ARTIFACT_DIR = BASE_DIR / "mlartifacts"
+MLFLOW_ARTIFACT_DIR = _MLFLOW_STORE / "mlartifacts"
+MLFLOW_ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
+MLFLOW_ARTIFACT_ROOT = MLFLOW_ARTIFACT_DIR.as_uri()    # CHANGED: new, used by ml/tracking.py
 MLFLOW_EXPERIMENT = "house-price-pytorch"
 REGISTERED_MODEL_NAME = "house-price-net"
 MLFLOW_UI_URL = "http://127.0.0.1:5000"

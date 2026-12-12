@@ -1,0 +1,13 @@
+pandas
+numpy
+pydantic
+pydantic-settings
+requests
+matplotlib
+plotly
+streamlit>=1.40
+fastapi
+uvicorn
+torch
+mlflow>=3.0
+optuna

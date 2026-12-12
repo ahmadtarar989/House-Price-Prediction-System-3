@@ -52,6 +52,10 @@ from main import run_etl
 from models.schemas import ListingRecord
 from pages_ml import page_experiments, page_model, page_predict, page_tune
 
+# CHANGED: MLflow ko cloud par writable folder (/tmp) mein ready karo, kisi bhi page se pehle
+from ml.tracking import connect
+connect()
+
 st.set_page_config(page_title="House Price Prediction", page_icon="🏠", layout="wide",
                    initial_sidebar_state="auto")
 # colour theme can also come from the link, e.g.  http://localhost:8501/?theme=Ocean

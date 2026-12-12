@@ -6,10 +6,11 @@ le = less or equal). A row that breaks a constraint is rejected.
 """
 from datetime import date, datetime
 
-from pydantic import BaseModel, Field
-
+from pydantic import BaseModel, ConfigDict, Field
 
 class ListingRecord(BaseModel):
+    model_config = ConfigDict(coerce_numbers_to_str=True)
+
     id: str = Field(min_length=1)
     address: str = Field(min_length=1)
     city: str = Field(min_length=1)

@@ -106,6 +106,83 @@ def _code(obj):
     st.code(inspect.getsource(obj), language="python")
 
 
+def _network_figure(weights, n_zip):
+    """Draw the network: circles = neurons, lines = weights (colour = sign, thickness = size).
+    weights: the weight matrices of the Linear layers, each with shape [neurons_out, neurons_in]."""
+    p = ui.palette()
+    max_shown = 10                                        # big layers are cut so the picture stays readable
+    n_num = len(NUMERIC_FEATURES)
+
+    # input layer: every number is one circle, all one-hot zip columns together are one circle
+    first = weights[0]
+    first = np.hstack([first[:, :n_num], first[:, n_num:].mean(axis=1, keepdims=True)])
+    matrices = [first] + list(weights[1:])
+    sizes = [first.shape[1]] + [w.shape[0] for w in matrices]
+    shown = [sizes[0]] + [min(s, max_shown) for s in sizes[1:]]
+    ys = [np.linspace(1, 0, n) if n > 1 else np.array([0.5]) for n in shown]
+
+    fig = go.Figure()
+    # lines between neighbouring layers, grouped by sign and strength (much faster than one trace per line)
+    groups = {(positive, level): ([], []) for positive in (True, False) for level in range(3)}
+    for layer, matrix in enumerate(matrices):
+        part = matrix[:shown[layer + 1], :shown[layer]]
+        top = float(np.abs(part).max()) or 1.0
+        for j in range(part.shape[0]):
+            for i in range(part.shape[1]):
+                value = float(part[j, i])
+                level = min(int(abs(value) / top * 3), 2)
+                x, y = groups[(value >= 0, level)]
+                x += [layer, layer + 1, None]
+                y += [float(ys[layer][i]), float(ys[layer + 1][j]), None]
+    for (positive, level), (x, y) in groups.items():
+        fig.add_scatter(x=x, y=y, mode="lines", hoverinfo="skip", opacity=(0.18, 0.45, 0.85)[level],
+                        line=dict(color=p["brand"] if positive else p["warm"], width=(0.6, 1.4, 2.6)[level]))
+
+    # neurons
+    input_names = list(NUMERIC_FEATURES) + [f"zip code ({n_zip} columns)"]
+    for layer, n in enumerate(shown):
+        if layer == 0:
+            hover, color = input_names, p["good"]
+        elif layer == len(shown) - 1:
+            hover, color = ["predicted price"], p["bad"]
+        else:
+            hover, color = [f"hidden layer {layer}, neuron {k + 1}" for k in range(n)], p["brand"]
+        fig.add_scatter(x=[layer] * n, y=ys[layer], mode="markers", hovertext=hover, hoverinfo="text",
+                        marker=dict(size=22, color=color, line=dict(color="#FFFFFF", width=2)))
+
+    for y, name in zip(ys[0], input_names):
+        fig.add_annotation(x=-0.09, y=float(y), text=name, showarrow=False, xanchor="right")
+    fig.add_annotation(x=len(shown) - 0.91, y=0.5, text="price", showarrow=False, xanchor="left")
+    for layer in range(len(shown)):
+        if layer == 0:
+            title = f"<b>Input</b><br>{n_num + n_zip} features"
+        elif layer == len(shown) - 1:
+            title = "<b>Output</b><br>1 neuron"
+        else:
+            more = f"<br>({shown[layer]} shown)" if sizes[layer] > shown[layer] else ""
+            title = f"<b>Hidden {layer}</b><br>{sizes[layer]} neurons, ReLU{more}"
+        fig.add_annotation(x=layer, y=1.14, text=title, showarrow=False)
+
+    fig = ui.style(fig, height=620)
+    fig.update_xaxes(visible=False, range=[-0.9, len(shown) - 0.6])
+    fig.update_yaxes(visible=False, range=[-0.06, 1.22])
+    return fig
+
+
+def _diagram_weights(model, pre, best, n_layers, hidden):
+    """Trained weights from MLflow if the chosen size matches the best run, otherwise the untrained ones."""
+    trained = False
+    params = _params_of(best) if best is not None else None
+    if params and params["n_layers"] == n_layers and params["hidden_units"] == hidden:
+        try:
+            model, pre = _load_model(best["run_id"])
+            trained = True
+        except Exception:                                 # model files missing: keep the untrained network
+            pass
+    weights = [w.detach().cpu().numpy() for w in model.parameters() if w.dim() == 2]
+    return weights, len(pre.zip_codes), trained
+
+
 # ================================================================= PAGE: Model
 def page_model():
     bundle = _bundle_or_stop()
@@ -190,6 +267,14 @@ def page_model():
         model = build_model({"n_layers": n_layers, "hidden_units": hidden, "dropout": dropout}, pre.n_features)
         xb, _ = next(iter(make_loader(bundle.train, batch, shuffle=True)))
         trace = pd.DataFrame(trace_shapes(model, xb))
+
+        ui.section("Neural network diagram", "Circles are neurons, lines are weights. Change the settings above to redraw it.")
+        weights, n_zip, trained = _diagram_weights(model, pre, best, int(n_layers), int(hidden))
+        ui.show(_network_figure(weights, n_zip))
+        st.caption(("Weights of the trained model from MLflow. " if trained else
+                    "Untrained network (random starting weights). ")
+                   + "Theme colour = positive weight, second colour = negative weight, thicker line = stronger. "
+                     "Hover over a circle to see its name.")
 
         c1, c2 = st.columns([3, 2])
         with c1:
